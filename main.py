@@ -41,8 +41,10 @@ class Soldier(pygame.sprite.Sprite):
         self.char_type = char_type
         self.speed = speed
         self.ammo = ammo
+        self.start_ammo = ammo
         self.shoot_cooldown = 0
         self.health = 100
+        self.max_health = self.health
         self.direction = 1
         self.vel_y = 0
         self.jump = False
@@ -68,7 +70,10 @@ class Soldier(pygame.sprite.Sprite):
             self.animation_list.append(temp_list)
 
         self.image = self.animation_list[self.action][self.frame_index]
-        self.rect = self.image.get_rect(center=(x, y))
+        self.rect = self.image.get_rect()
+        self.rect.center = (x, y)
+        self.width = self.image.get_width()
+        self.height = self.image.get_height()
 
     def update(self):
         self.update_animation()
@@ -138,7 +143,7 @@ class Soldier(pygame.sprite.Sprite):
             self.shoot_cooldown = 20
             self.ammo -= 1
             bullet = Bullet(
-                self.rect.centerx + (0.6 * self.rect.size[0] * self.direction),
+                self.rect.centerx + (0.75 * self.rect.size[0] * self.direction),
                 self.rect.centery,
                 self.direction,
             )
@@ -209,11 +214,11 @@ while run:
             run = False
 
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_a:
+            if event.key in (pygame.K_a, pygame.K_LEFT):
                 moving_left = True
-            if event.key == pygame.K_d:
+            if event.key in (pygame.K_d, pygame.K_RIGHT):
                 moving_right = True
-            if event.key == pygame.K_w and player.alive:
+            if event.key in (pygame.K_w, pygame.K_UP) and player.alive:
                 player.jump = True
             if event.key == pygame.K_SPACE:
                 shoot = True
@@ -221,9 +226,9 @@ while run:
                 run = False
 
         if event.type == pygame.KEYUP:
-            if event.key == pygame.K_a:
+            if event.key in (pygame.K_a, pygame.K_LEFT):
                 moving_left = False
-            if event.key == pygame.K_d:
+            if event.key in (pygame.K_d, pygame.K_RIGHT):
                 moving_right = False
             if event.key == pygame.K_SPACE:
                 shoot = False

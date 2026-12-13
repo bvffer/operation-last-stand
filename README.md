@@ -13,8 +13,8 @@ A simple 2D side-scrolling shooter built with Python and Pygame.
 
 | Key | Action |
 | --- | --- |
-| A / D | Move left / right |
-| W | Jump |
+| A / D or ← / → | Move left / right |
+| W or ↑ | Jump |
 | Space | Shoot |
 | Esc | Quit |
 
