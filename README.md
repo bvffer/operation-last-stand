@@ -56,6 +56,4 @@ requirements.txt Python dependencies
 
 This is an early prototype. Enemy AI, health and ammo displays, grenades, pickups, and full levels are not implemented yet.
 
-## Credits
 
-Built while following the Coding With Russ Pygame Shooter tutorial series. Assets are used for learning purposes.
