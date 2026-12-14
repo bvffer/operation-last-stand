@@ -20,6 +20,7 @@ FPS = 60
 # game variables
 GRAVITY = 0.75
 JUMP_VELOCITY = -18  # upward launch speed; more negative = higher jump
+BULLET_SPEED = 15  # pixels per frame
 SCROLL_THRESH = 200
 TILE_SIZE = 40
 ROWS = 16
@@ -557,7 +558,7 @@ class HealthBar:
 class Bullet(pygame.sprite.Sprite):
     def __init__(self, x, y, direction):
         pygame.sprite.Sprite.__init__(self)
-        self.speed = 10
+        self.speed = BULLET_SPEED
         self.image = bullet_img
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
