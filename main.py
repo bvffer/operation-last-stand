@@ -1,8 +1,22 @@
 import csv
+import math
 import os
 import random
+
 import pygame
 from pygame import mixer
+
+from algorithms import (
+    bresenham_line,
+    cubic_bezier,
+    dda_line,
+    midpoint_circle_points,
+    multiply,
+    point_in_circle,
+    rotation,
+    transform_point,
+    translation,
+)
 
 mixer.init()
 pygame.init()
@@ -18,9 +32,8 @@ clock = pygame.time.Clock()
 FPS = 60
 
 # game variables
-GRAVITY = 0.75
-JUMP_VELOCITY = -18  # upward launch speed; more negative = higher jump
-BULLET_SPEED = 15  # pixels per frame
+GRAVITY = 1
+JUMP_VELOCITY = -15.5  # عدّل القيمة دي لتزويد أو تقليل ارتفاع النط
 SCROLL_THRESH = 200
 TILE_SIZE = 40
 ROWS = 16
@@ -34,6 +47,26 @@ start_game = False
 start_intro = False
 ANIMATION_COOLDOWN = 100
 EXPLOSION_SPEED = 4
+BLAST_RADIUS = TILE_SIZE * 2
+LINE_OF_SIGHT_RANGE = 300
+
+
+def line_blocked(points, obstacles, padding=1, step=2):
+    """True when a Bresenham path crosses a solid tile, endpoints excluded."""
+    samples = points[1:-1:step]
+    if not samples:
+        return False
+    xs = [point[0] for point in samples]
+    ys = [point[1] for point in samples]
+    area = pygame.Rect(min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1)
+    for _, tile_rect in obstacles:
+        if not tile_rect.colliderect(area):
+            continue
+        padded = tile_rect.inflate(padding * 2, padding * 2)
+        for point in samples:
+            if padded.collidepoint(point):
+                return True
+    return False
 
 # define player action variables
 moving_left = False
@@ -105,11 +138,17 @@ def draw_bg():
         screen.blit(sky_img, ((x * width) - bg_scroll * 0.5, 0))
         screen.blit(
             mountain_img,
-            ((x * width) - bg_scroll * 0.6, SCREEN_HEIGHT - mountain_img.get_height() - 300),
+            (
+                (x * width) - bg_scroll * 0.6,
+                SCREEN_HEIGHT - mountain_img.get_height() - 300,
+            ),
         )
         screen.blit(
             pine1_img,
-            ((x * width) - bg_scroll * 0.7, SCREEN_HEIGHT - pine1_img.get_height() - 150),
+            (
+                (x * width) - bg_scroll * 0.7,
+                SCREEN_HEIGHT - pine1_img.get_height() - 150,
+            ),
         )
         screen.blit(
             pine2_img,
@@ -124,6 +163,7 @@ def draw_text(text, font, text_col, x, y):
 
 def reset_level():
     enemy_group.empty()
+    drone_group.empty()
     bullet_group.empty()
     grenade_group.empty()
     explosion_group.empty()
@@ -143,7 +183,9 @@ class Button:
     def __init__(self, x, y, image, scale):
         width = image.get_width()
         height = image.get_height()
-        self.image = pygame.transform.scale(image, (int(width * scale), int(height * scale)))
+        self.image = pygame.transform.scale(
+            image, (int(width * scale), int(height * scale))
+        )
         self.rect = self.image.get_rect()
         self.rect.topleft = (x, y)
         self.clicked = False
@@ -184,7 +226,12 @@ class ScreenFade:
             pygame.draw.rect(
                 screen,
                 self.colour,
-                (SCREEN_WIDTH // 2 + self.fade_counter, 0, SCREEN_WIDTH // 2, SCREEN_HEIGHT),
+                (
+                    SCREEN_WIDTH // 2 + self.fade_counter,
+                    0,
+                    SCREEN_WIDTH // 2,
+                    SCREEN_HEIGHT,
+                ),
             )
             pygame.draw.rect(
                 screen,
@@ -194,7 +241,12 @@ class ScreenFade:
             pygame.draw.rect(
                 screen,
                 self.colour,
-                (0, SCREEN_HEIGHT // 2 + self.fade_counter, SCREEN_WIDTH, SCREEN_HEIGHT // 2),
+                (
+                    0,
+                    SCREEN_HEIGHT // 2 + self.fade_counter,
+                    SCREEN_WIDTH,
+                    SCREEN_HEIGHT // 2,
+                ),
             )
         elif self.direction == 2:  # vertical screen fade down
             pygame.draw.rect(
@@ -235,7 +287,6 @@ class Soldier(pygame.sprite.Sprite):
         self.move_counter = 0
         self.idling = False
         self.idle_counter = 0
-        self.vision = pygame.Rect(0, 0, 150, 20)
 
         # load all images for character
         animation_types = ["Idle", "Run", "Jump", "Death"]
@@ -272,16 +323,14 @@ class Soldier(pygame.sprite.Sprite):
 
         if moving_left:
             dx = -self.speed
+            self.flip = True
             self.direction = -1
         if moving_right:
             dx = self.speed
+            self.flip = False
             self.direction = 1
 
-        # direction can also change on collision, so face it every time
-        self.flip = self.direction == -1
-
         if self.jump and not self.in_air:
-            # peak height = JUMP_VELOCITY^2 / (2 * GRAVITY)
             self.vel_y = JUMP_VELOCITY
             self.jump = False
             self.in_air = True
@@ -289,21 +338,24 @@ class Soldier(pygame.sprite.Sprite):
 
         # apply gravity
         self.vel_y += GRAVITY
-        if self.vel_y > 10:
-            self.vel_y = 10
+        self.vel_y = min(self.vel_y, 10)
         dy += self.vel_y
 
         # check collision with tiles
         for tile in world.obstacle_list:
             # horizontal collision
-            if tile[1].colliderect(self.rect.x + dx, self.rect.y, self.width, self.height):
+            if tile[1].colliderect(
+                self.rect.x + dx, self.rect.y, self.width, self.height
+            ):
                 dx = 0
                 if self.char_type == "enemy":
                     self.direction *= -1
                     self.move_counter = 0
 
             # vertical collision
-            if tile[1].colliderect(self.rect.x, self.rect.y + dy, self.width, self.height):
+            if tile[1].colliderect(
+                self.rect.x, self.rect.y + dy, self.width, self.height
+            ):
                 if self.vel_y < 0:
                     self.vel_y = 0
                     dy = tile[1].bottom - self.rect.top
@@ -335,9 +387,10 @@ class Soldier(pygame.sprite.Sprite):
 
         # update scroll based on player position
         if self.char_type == "player":
-            if (self.rect.right > SCREEN_WIDTH - SCROLL_THRESH and bg_scroll < (world.level_length * TILE_SIZE) - SCREEN_WIDTH) or (
-                self.rect.left < SCROLL_THRESH and bg_scroll > abs(dx)
-            ):
+            if (
+                self.rect.right > SCREEN_WIDTH - SCROLL_THRESH
+                and bg_scroll < (world.level_length * TILE_SIZE) - SCREEN_WIDTH
+            ) or (self.rect.left < SCROLL_THRESH and bg_scroll > abs(dx)):
                 self.rect.x -= dx
                 screen_scroll = -dx
 
@@ -346,33 +399,44 @@ class Soldier(pygame.sprite.Sprite):
     def shoot(self):
         if self.shoot_cooldown == 0 and self.ammo > 0:
             self.shoot_cooldown = 20
+            spawn_x = self.rect.centerx + ((self.rect.size[0] * 0.6) * self.direction)
             bullet = Bullet(
-                self.rect.centerx + (0.75 * self.rect.size[0] * self.direction),
+                spawn_x,
                 self.rect.centery,
                 self.direction,
+                "player" if self.char_type == "player" else "enemy",
             )
             bullet_group.add(bullet)
             self.ammo -= 1
             shot_fx.play()
 
-    def update_facing(self):
-        """Keep the sprite and the vision box on the side bullets are fired."""
-        self.flip = self.direction == -1
-        self.vision.center = (self.rect.centerx + 75 * self.direction, self.rect.centery)
-
     def ai(self):
         if self.alive and player.alive:
-            # sync before looking, so a turn-around can never make the enemy
-            # fire away from the player it just spotted
-            self.update_facing()
-
             if not self.idling and random.randint(1, 200) == 1:
                 self.update_action(0)
                 self.idling = True
                 self.idle_counter = 50
 
-            if self.vision.colliderect(player.rect):
+            enemy_center = (int(self.rect.centerx), int(self.rect.centery))
+            player_center = (int(player.rect.centerx), int(player.rect.centery))
+            in_range = (
+                abs(enemy_center[0] - player_center[0]) <= LINE_OF_SIGHT_RANGE
+                and abs(enemy_center[1] - player_center[1]) <= 170
+            )
+            # Bresenham: a wall between the two centres blocks the shot
+            can_see = in_range and not line_blocked(
+                bresenham_line(*enemy_center, *player_center), world.obstacle_list
+            )
+
+            if can_see:
                 self.update_action(0)
+                # face the player so the shot travels toward them
+                if player_center[0] < enemy_center[0]:
+                    self.direction = -1
+                    self.flip = True
+                else:
+                    self.direction = 1
+                    self.flip = False
                 self.shoot()
             else:
                 if not self.idling:
@@ -384,8 +448,8 @@ class Soldier(pygame.sprite.Sprite):
 
                     if self.move_counter > TILE_SIZE:
                         self.direction *= -1
+                        self.flip = self.direction == -1
                         self.move_counter *= -1
-                        self.update_facing()
                 else:
                     self.idle_counter -= 1
                     if self.idle_counter <= 0:
@@ -426,6 +490,7 @@ class World:
     def __init__(self):
         self.obstacle_list = []
         self.level_length = 0
+        self.drone_spawned = False
 
     def process_data(self, data):
         self.level_length = len(data[0])
@@ -448,11 +513,21 @@ class World:
                         decoration = Decoration(img, x * TILE_SIZE, y * TILE_SIZE)
                         decoration_group.add(decoration)
                     elif tile == 15:
-                        player = Soldier("player", x * TILE_SIZE, y * TILE_SIZE, 1.65, 5, 20, 5)
+                        player = Soldier(
+                            "player", x * TILE_SIZE, y * TILE_SIZE, 1.65, 5, 20, 5
+                        )
                         health_bar = HealthBar(10, 10, player.health, player.max_health)
                     elif tile == 16:
-                        enemy = Soldier("enemy", x * TILE_SIZE, y * TILE_SIZE, 1.65, 2, 20, 0)
+                        enemy = Soldier(
+                            "enemy", x * TILE_SIZE, y * TILE_SIZE, 1.65, 2, 20, 0
+                        )
                         enemy_group.add(enemy)
+                        if not self.drone_spawned:
+                            # one drone per level, patrolling above the first enemy
+                            drone_group.add(
+                                Drone(x * TILE_SIZE + TILE_SIZE // 2, y * TILE_SIZE - 90)
+                            )
+                            self.drone_spawned = True
                     elif tile == 17:
                         item_box = ItemBox("Ammo", x * TILE_SIZE, y * TILE_SIZE)
                         item_box_group.add(item_box)
@@ -531,8 +606,7 @@ class ItemBox(pygame.sprite.Sprite):
         if pygame.sprite.collide_rect(self, player):
             if self.item_type == "Health":
                 player.health += 25
-                if player.health > player.max_health:
-                    player.health = player.max_health
+                player.health = min(player.health, player.max_health)
             elif self.item_type == "Ammo":
                 player.ammo += 15
             elif self.item_type == "Grenade":
@@ -556,40 +630,66 @@ class HealthBar:
 
 
 class Bullet(pygame.sprite.Sprite):
-    def __init__(self, x, y, direction):
+    def __init__(self, x, y, direction, owner="player"):
         pygame.sprite.Sprite.__init__(self)
-        self.speed = BULLET_SPEED
+        self.speed = 10
         self.image = bullet_img
         self.rect = self.image.get_rect()
         self.rect.center = (x, y)
         self.direction = direction
+        self.owner = owner
+        self.previous_center = self.rect.center
+        self.tracer_points = dda_line(
+            int(x), int(y), int(x + direction * 24), int(y)
+        )
 
     def update(self):
+        self.previous_center = self.rect.center
         self.rect.x += (self.direction * self.speed) + screen_scroll
-        if self.rect.right < 0 or self.rect.left > SCREEN_WIDTH:
+        if (
+            self.rect.right < 0
+            or self.rect.left > SCREEN_WIDTH
+            or self.rect.bottom < 0
+            or self.rect.top > SCREEN_HEIGHT
+        ):
             self.kill()
+            return
 
-        for tile in world.obstacle_list:
-            if tile[1].colliderect(self.rect):
+        # DDA: every pixel the bullet passed through since the last frame
+        self.tracer_points = dda_line(
+            self.previous_center[0],
+            self.previous_center[1],
+            self.rect.centerx,
+            self.rect.centery,
+        )
+
+        for _, tile_rect in world.obstacle_list:
+            if tile_rect.colliderect(self.rect) or any(
+                tile_rect.collidepoint(point) for point in self.tracer_points
+            ):
                 self.kill()
+                return
 
-        if pygame.sprite.spritecollide(player, bullet_group, False):
-            if player.alive:
-                player.health -= 5
-                self.kill()
-
-        for enemy in enemy_group:
-            if pygame.sprite.spritecollide(enemy, bullet_group, False):
-                if enemy.alive:
+        if self.owner == "player":
+            for enemy in list(enemy_group) + list(drone_group):
+                if self.rect.colliderect(enemy.rect) and enemy.alive:
                     enemy.health -= 25
                     self.kill()
+                    return
+        elif player.alive and self.rect.colliderect(player.rect):
+            player.health -= 5
+            self.kill()
+
+    def draw(self):
+        if len(self.tracer_points) > 1:
+            pygame.draw.lines(screen, (255, 205, 90), False, self.tracer_points)
 
 
 class Grenade(pygame.sprite.Sprite):
     def __init__(self, x, y, direction):
         pygame.sprite.Sprite.__init__(self)
         self.timer = 100
-        self.vel_y = -11
+        self.vel_y = JUMP_VELOCITY
         self.speed = 7
         self.image = grenade_img
         self.rect = self.image.get_rect()
@@ -602,11 +702,15 @@ class Grenade(pygame.sprite.Sprite):
         dy = self.vel_y
 
         for tile in world.obstacle_list:
-            if tile[1].colliderect(self.rect.x + dx, self.rect.y, self.rect.width, self.rect.height):
+            if tile[1].colliderect(
+                self.rect.x + dx, self.rect.y, self.rect.width, self.rect.height
+            ):
                 self.direction *= -1
                 dx = self.direction * self.speed
 
-            if tile[1].colliderect(self.rect.x, self.rect.y + dy, self.rect.width, self.rect.height):
+            if tile[1].colliderect(
+                self.rect.x, self.rect.y + dy, self.rect.width, self.rect.height
+            ):
                 self.speed = 0
                 if self.vel_y < 0:
                     self.vel_y = 0
@@ -625,18 +729,34 @@ class Grenade(pygame.sprite.Sprite):
             explosion = Explosion(self.rect.x, self.rect.y, 0.5)
             explosion_group.add(explosion)
 
-            if (
-                abs(self.rect.centerx - player.rect.centerx) < TILE_SIZE * 2
-                and abs(self.rect.centery - player.rect.centery) < TILE_SIZE * 2
+            # midpoint-circle blast: distance test matches the ring drawn below
+            if point_in_circle(
+                player.rect.centerx,
+                player.rect.centery,
+                self.rect.centerx,
+                self.rect.centery,
+                BLAST_RADIUS,
             ):
                 player.health -= 50
 
-            for enemy in enemy_group:
-                if (
-                    abs(self.rect.centerx - enemy.rect.centerx) < TILE_SIZE * 2
-                    and abs(self.rect.centery - enemy.rect.centery) < TILE_SIZE * 2
+            for target in list(enemy_group) + list(drone_group):
+                if point_in_circle(
+                    target.rect.centerx,
+                    target.rect.centery,
+                    self.rect.centerx,
+                    self.rect.centery,
+                    BLAST_RADIUS,
                 ):
-                    enemy.health -= 50
+                    target.health -= 50
+
+    def draw_warning(self):
+        """Draw the blast ring from midpoint-circle pixels while the fuse burns."""
+        if not 0 < self.timer <= 30:
+            return
+        for x, y in midpoint_circle_points(
+            self.rect.centerx, self.rect.centery, BLAST_RADIUS
+        ):
+            pygame.draw.rect(screen, (255, 120, 60), (x - 1, y - 1, 2, 2))
 
 
 class Explosion(pygame.sprite.Sprite):
@@ -644,7 +764,9 @@ class Explosion(pygame.sprite.Sprite):
         pygame.sprite.Sprite.__init__(self)
         self.images = []
         for num in range(1, 6):
-            img = pygame.image.load(f"assets/img/explosion/exp{num}.png").convert_alpha()
+            img = pygame.image.load(
+                f"assets/img/explosion/exp{num}.png"
+            ).convert_alpha()
             img = pygame.transform.scale(
                 img,
                 (int(img.get_width() * scale), int(img.get_height() * scale)),
@@ -668,6 +790,86 @@ class Explosion(pygame.sprite.Sprite):
                 self.image = self.images[self.frame_index]
 
 
+class Drone(pygame.sprite.Sprite):
+    """Flying enemy: cubic Bezier flight path, matrix-rotated cannon."""
+
+    def __init__(self, x, y):
+        pygame.sprite.Sprite.__init__(self)
+        self.image = pygame.Surface((44, 28), pygame.SRCALPHA)
+        pygame.draw.ellipse(self.image, (35, 45, 60), (2, 4, 40, 20))
+        pygame.draw.ellipse(self.image, (70, 95, 120), (10, 7, 24, 12))
+        pygame.draw.circle(self.image, (40, 220, 230), (33, 14), 6)
+        pygame.draw.line(self.image, (150, 170, 190), (14, 6), (5, 2), 2)
+        pygame.draw.line(self.image, (150, 170, 190), (14, 22), (5, 26), 2)
+        self.rect = self.image.get_rect(center=(x, y))
+        # control points of the flight curve, in screen coordinates
+        self.control_points = (
+            (x - 120, y + 40),
+            (x - 40, y - 70),
+            (x + 40, y - 70),
+            (x + 120, y + 40),
+        )
+        self.t = 0.0
+        self.health = 50
+        self.max_health = 50
+        self.alive = True
+        self.angle = 0.0
+        self.shoot_cooldown = 90
+        self.cannon_shape = ((-6, -5), (26, -4), (32, 0), (26, 4), (-6, 5))
+
+    def ai(self):
+        """Movement and aiming live in update(); kept for the enemy loop."""
+
+    def weapon_geometry(self):
+        """Rotate the cannon about the drone centre with a 3x3 matrix."""
+        pivot = (float(self.rect.centerx), float(self.rect.centery))
+        matrix = multiply(translation(pivot[0], pivot[1]), rotation(self.angle))
+        vertices = [transform_point(matrix, point) for point in self.cannon_shape]
+        muzzle = transform_point(matrix, (32, 0))
+        return vertices, muzzle
+
+    def update(self):
+        if not self.alive:
+            return
+
+        # follow the world scroll so the curve stays over the same ground
+        if screen_scroll:
+            self.control_points = tuple(
+                (px + screen_scroll, py) for px, py in self.control_points
+            )
+
+        # ping-pong along the Bezier curve
+        self.t += 0.004
+        if self.t > 1.0:
+            self.t = 2.0 - self.t
+        position = cubic_bezier(*self.control_points, self.t)
+        self.rect.center = (int(position[0]), int(position[1]))
+
+        dx = player.rect.centerx - self.rect.centerx
+        dy = player.rect.centery - self.rect.centery
+        self.angle = -math.degrees(math.atan2(dy, dx))
+        vertices, muzzle = self.weapon_geometry()
+        pygame.draw.polygon(screen, (55, 70, 90), vertices)
+        pygame.draw.polygon(screen, (125, 155, 180), vertices, 2)
+
+        if self.shoot_cooldown > 0:
+            self.shoot_cooldown -= 1
+        elif player.alive and abs(dx) < 450 and abs(dy) < 220:
+            self.shoot_cooldown = 70
+            bullet_group.add(
+                Bullet(muzzle[0], muzzle[1], 1 if dx > 0 else -1, "enemy")
+            )
+            shot_fx.play()
+
+        if self.health <= 0:
+            self.alive = False
+            explosion_group.add(Explosion(self.rect.centerx, self.rect.centery, 0.5))
+            self.kill()
+
+    def draw(self):
+        screen.blit(self.image, self.rect)
+
+
 # create screen fades
 intro_fade = ScreenFade(1, BLACK, 4)
 death_fade = ScreenFade(2, RED, 4)
@@ -675,10 +877,13 @@ death_fade = ScreenFade(2, RED, 4)
 # create buttons
 start_button = Button(SCREEN_WIDTH // 2 - 130, SCREEN_HEIGHT // 2 - 150, start_img, 1)
 exit_button = Button(SCREEN_WIDTH // 2 - 110, SCREEN_HEIGHT // 2 + 50, exit_img, 1)
-restart_button = Button(SCREEN_WIDTH // 2 - 100, SCREEN_HEIGHT // 2 - 50, restart_img, 2)
+restart_button = Button(
+    SCREEN_WIDTH // 2 - 100, SCREEN_HEIGHT // 2 - 50, restart_img, 2
+)
 
 # create sprite groups
 enemy_group = pygame.sprite.Group()
+drone_group = pygame.sprite.Group()
 bullet_group = pygame.sprite.Group()
 grenade_group = pygame.sprite.Group()
 explosion_group = pygame.sprite.Group()
@@ -739,7 +944,8 @@ while run:
                 player.shoot()
             elif grenade and not grenade_thrown and player.grenades > 0:
                 grenade = Grenade(
-                    player.rect.centerx + (0.5 * player.rect.size[0] * player.direction),
+                    player.rect.centerx
+                    + (0.5 * player.rect.size[0] * player.direction),
                     player.rect.top,
                     player.direction,
                 )
@@ -795,6 +1001,7 @@ while run:
             enemy.draw()
 
         bullet_group.update()
+        drone_group.update()
         grenade_group.update()
         explosion_group.update()
         item_box_group.update()
@@ -803,7 +1010,12 @@ while run:
         exit_group.update()
 
         bullet_group.draw(screen)
+        for bullet in bullet_group:
+            bullet.draw()
+        drone_group.draw(screen)
         grenade_group.draw(screen)
+        for grenade in grenade_group:
+            grenade.draw_warning()
         explosion_group.draw(screen)
         item_box_group.draw(screen)
         decoration_group.draw(screen)
@@ -838,6 +1050,14 @@ while run:
             if event.key == pygame.K_q:
                 grenade = False
                 grenade_thrown = False
+
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:  # left mouse button
+                shoot = True
+
+        if event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1:
+                shoot = False
 
     pygame.display.update()
 
