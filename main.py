@@ -19,6 +19,7 @@ FPS = 60
 
 # game variables
 GRAVITY = 0.75
+JUMP_VELOCITY = -18  # upward launch speed; more negative = higher jump
 SCROLL_THRESH = 200
 TILE_SIZE = 40
 ROWS = 16
@@ -270,15 +271,17 @@ class Soldier(pygame.sprite.Sprite):
 
         if moving_left:
             dx = -self.speed
-            self.flip = True
             self.direction = -1
         if moving_right:
             dx = self.speed
-            self.flip = False
             self.direction = 1
 
+        # direction can also change on collision, so face it every time
+        self.flip = self.direction == -1
+
         if self.jump and not self.in_air:
-            self.vel_y = -11
+            # peak height = JUMP_VELOCITY^2 / (2 * GRAVITY)
+            self.vel_y = JUMP_VELOCITY
             self.jump = False
             self.in_air = True
             jump_fx.play()
@@ -351,8 +354,17 @@ class Soldier(pygame.sprite.Sprite):
             self.ammo -= 1
             shot_fx.play()
 
+    def update_facing(self):
+        """Keep the sprite and the vision box on the side bullets are fired."""
+        self.flip = self.direction == -1
+        self.vision.center = (self.rect.centerx + 75 * self.direction, self.rect.centery)
+
     def ai(self):
         if self.alive and player.alive:
+            # sync before looking, so a turn-around can never make the enemy
+            # fire away from the player it just spotted
+            self.update_facing()
+
             if not self.idling and random.randint(1, 200) == 1:
                 self.update_action(0)
                 self.idling = True
@@ -368,14 +380,11 @@ class Soldier(pygame.sprite.Sprite):
                     self.move(ai_moving_left, ai_moving_right)
                     self.update_action(1)
                     self.move_counter += 1
-                    self.vision.center = (
-                        self.rect.centerx + 75 * self.direction,
-                        self.rect.centery,
-                    )
 
                     if self.move_counter > TILE_SIZE:
                         self.direction *= -1
                         self.move_counter *= -1
+                        self.update_facing()
                 else:
                     self.idle_counter -= 1
                     if self.idle_counter <= 0:
