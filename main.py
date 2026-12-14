@@ -396,14 +396,21 @@ class Soldier(pygame.sprite.Sprite):
 
         return screen_scroll, level_complete
 
-    def shoot(self):
+    def shoot(self, aim=None):
         if self.shoot_cooldown == 0 and self.ammo > 0:
             self.shoot_cooldown = 20
-            spawn_x = self.rect.centerx + ((self.rect.size[0] * 0.6) * self.direction)
+            # aim is the unit fire direction; enemies keep firing straight ahead
+            if aim is None or math.hypot(*aim) < 1:
+                aim = (float(self.direction), 0.0)
+            length = math.hypot(*aim)
+            aim = (aim[0] / length, aim[1] / length)
+            spawn_x = self.rect.centerx + aim[0] * 24
+            spawn_y = self.rect.centery + aim[1] * 24
             bullet = Bullet(
                 spawn_x,
-                self.rect.centery,
-                self.direction,
+                spawn_y,
+                aim[0],
+                aim[1],
                 "player" if self.char_type == "player" else "enemy",
             )
             bullet_group.add(bullet)
@@ -630,22 +637,25 @@ class HealthBar:
 
 
 class Bullet(pygame.sprite.Sprite):
-    def __init__(self, x, y, direction, owner="player"):
+    def __init__(self, x, y, dx, dy, owner="player"):
         pygame.sprite.Sprite.__init__(self)
         self.speed = 10
-        self.image = bullet_img
-        self.rect = self.image.get_rect()
-        self.rect.center = (x, y)
-        self.direction = direction
+        # dx, dy is a unit direction: the player aims it, enemies fire (1, 0)
+        self.vx = dx * self.speed
+        self.vy = dy * self.speed
         self.owner = owner
+        self.angle = -math.degrees(math.atan2(dy, dx))
+        self.image = pygame.transform.rotate(bullet_img, self.angle)
+        self.rect = self.image.get_rect(center=(x, y))
         self.previous_center = self.rect.center
         self.tracer_points = dda_line(
-            int(x), int(y), int(x + direction * 24), int(y)
+            int(x), int(y), int(x + dx * 24), int(y + dy * 24)
         )
 
     def update(self):
         self.previous_center = self.rect.center
-        self.rect.x += (self.direction * self.speed) + screen_scroll
+        self.rect.x += self.vx + screen_scroll
+        self.rect.y += self.vy
         if (
             self.rect.right < 0
             or self.rect.left > SCREEN_WIDTH
@@ -857,7 +867,13 @@ class Drone(pygame.sprite.Sprite):
         elif player.alive and abs(dx) < 450 and abs(dy) < 220:
             self.shoot_cooldown = 70
             bullet_group.add(
-                Bullet(muzzle[0], muzzle[1], 1 if dx > 0 else -1, "enemy")
+                Bullet(
+                    muzzle[0],
+                    muzzle[1],
+                    1.0 if dx > 0 else -1.0,
+                    0.0,
+                    "enemy",
+                )
             )
             shot_fx.play()
 
@@ -940,8 +956,10 @@ while run:
                 intro_fade.fade_counter = 0
 
         if player.alive:
+            mouse_x, mouse_y = pygame.mouse.get_pos()
+            aim = (mouse_x - player.rect.centerx, mouse_y - player.rect.centery)
             if shoot:
-                player.shoot()
+                player.shoot(aim)
             elif grenade and not grenade_thrown and player.grenades > 0:
                 grenade = Grenade(
                     player.rect.centerx
@@ -962,6 +980,11 @@ while run:
 
             screen_scroll, level_complete = player.move(moving_left, moving_right)
             bg_scroll -= screen_scroll
+
+            # face where the mouse aims, otherwise face the walking direction
+            if abs(aim[0]) > 4:
+                player.direction = 1 if aim[0] > 0 else -1
+                player.flip = aim[0] < 0
 
             if level_complete:
                 level += 1
@@ -1022,6 +1045,13 @@ while run:
         water_group.draw(screen)
         exit_group.draw(screen)
 
+        # crosshair: where the player's bullets will fly
+        mouse_pos = pygame.mouse.get_pos()
+        for point in midpoint_circle_points(mouse_pos[0], mouse_pos[1], 6):
+            if 0 <= point[0] < SCREEN_WIDTH and 0 <= point[1] < SCREEN_HEIGHT:
+                screen.set_at(point, (255, 235, 170))
+        screen.set_at(mouse_pos, (255, 235, 170))
+
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             run = False
@@ -1031,12 +1061,11 @@ while run:
                 moving_left = True
             if event.key == pygame.K_d:
                 moving_right = True
-            if event.key == pygame.K_SPACE:
-                shoot = True
             if event.key == pygame.K_q:
                 grenade = True
-            if event.key == pygame.K_w and player.alive:
-                player.jump = True
+            if event.key == pygame.K_w or event.key == pygame.K_SPACE:
+                if player.alive:
+                    player.jump = True
             if event.key == pygame.K_ESCAPE:
                 run = False
 
@@ -1045,8 +1074,6 @@ while run:
                 moving_left = False
             if event.key == pygame.K_d:
                 moving_right = False
-            if event.key == pygame.K_SPACE:
-                shoot = False
             if event.key == pygame.K_q:
                 grenade = False
                 grenade_thrown = False
