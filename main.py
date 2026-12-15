@@ -1083,6 +1083,8 @@ while run:
             run = False
 
         if event.type == pygame.KEYDOWN:
+            if paused and event.key not in (pygame.K_p, pygame.K_ESCAPE):
+                continue
             if event.key == pygame.K_a:
                 moving_left = True
             if event.key == pygame.K_d:
@@ -1111,7 +1113,7 @@ while run:
                 grenade_thrown = False
 
         if event.type == pygame.MOUSEBUTTONDOWN:
-            if event.button == 1:  # left mouse button
+            if event.button == 1 and not paused:  # left mouse button
                 shoot = True
 
         if event.type == pygame.MOUSEBUTTONUP:
