@@ -45,6 +45,7 @@ bg_scroll = 0
 level = 1
 start_game = False
 start_intro = False
+paused = False
 ANIMATION_COOLDOWN = 100
 EXPLOSION_SPEED = 4
 BLAST_RADIUS = TILE_SIZE * 2
@@ -933,9 +934,12 @@ while run:
         if start_button.draw(screen):
             start_game = True
             start_intro = True
+            paused = False
         if exit_button.draw(screen):
             run = False
     else:
+        if paused:
+            screen_scroll = 0
         draw_bg()
         world.draw()
 
@@ -956,55 +960,59 @@ while run:
                 intro_fade.fade_counter = 0
 
         if player.alive:
-            mouse_x, mouse_y = pygame.mouse.get_pos()
-            aim = (mouse_x - player.rect.centerx, mouse_y - player.rect.centery)
-            if shoot:
-                player.shoot(aim)
-            elif grenade and not grenade_thrown and player.grenades > 0:
-                grenade = Grenade(
-                    player.rect.centerx
-                    + (0.5 * player.rect.size[0] * player.direction),
-                    player.rect.top,
-                    player.direction,
-                )
-                grenade_group.add(grenade)
-                player.grenades -= 1
-                grenade_thrown = True
+            if not paused:
+                mouse_x, mouse_y = pygame.mouse.get_pos()
+                aim = (mouse_x - player.rect.centerx, mouse_y - player.rect.centery)
+                if shoot:
+                    player.shoot(aim)
+                elif grenade and not grenade_thrown and player.grenades > 0:
+                    grenade = Grenade(
+                        player.rect.centerx
+                        + (0.5 * player.rect.size[0] * player.direction),
+                        player.rect.top,
+                        player.direction,
+                    )
+                    grenade_group.add(grenade)
+                    player.grenades -= 1
+                    grenade_thrown = True
 
-            if player.in_air:
-                player.update_action(2)
-            elif moving_left or moving_right:
-                player.update_action(1)
-            else:
-                player.update_action(0)
+                if player.in_air:
+                    player.update_action(2)
+                elif moving_left or moving_right:
+                    player.update_action(1)
+                else:
+                    player.update_action(0)
 
-            screen_scroll, level_complete = player.move(moving_left, moving_right)
-            bg_scroll -= screen_scroll
+                screen_scroll, level_complete = player.move(moving_left, moving_right)
+                bg_scroll -= screen_scroll
 
-            # face where the mouse aims, otherwise face the walking direction
-            if abs(aim[0]) > 4:
-                player.direction = 1 if aim[0] > 0 else -1
-                player.flip = aim[0] < 0
+                # face where the mouse aims, otherwise face the walking direction
+                if abs(aim[0]) > 4:
+                    player.direction = 1 if aim[0] > 0 else -1
+                    player.flip = aim[0] < 0
 
-            if level_complete:
-                level += 1
-                bg_scroll = 0
-                world_data = reset_level()
-                if level <= MAX_LEVELS:
-                    with open(f"assets/level{level}_data.csv", newline="") as csvfile:
-                        reader = csv.reader(csvfile, delimiter=",")
-                        for x, row in enumerate(reader):
-                            for y, tile in enumerate(row):
-                                world_data[x][y] = int(tile)
-                    world = World()
-                    player, health_bar = world.process_data(world_data)
-                    start_intro = True
+                if level_complete:
+                    level += 1
+                    bg_scroll = 0
+                    world_data = reset_level()
+                    if level <= MAX_LEVELS:
+                        with open(
+                            f"assets/level{level}_data.csv", newline=""
+                        ) as csvfile:
+                            reader = csv.reader(csvfile, delimiter=",")
+                            for x, row in enumerate(reader):
+                                for y, tile in enumerate(row):
+                                    world_data[x][y] = int(tile)
+                        world = World()
+                        player, health_bar = world.process_data(world_data)
+                        start_intro = True
         else:
             screen_scroll = 0
             if death_fade.fade():
                 if restart_button.draw(screen):
                     death_fade.fade_counter = 0
                     start_intro = True
+                    paused = False
                     bg_scroll = 0
                     world_data = reset_level()
                     with open(f"assets/level{level}_data.csv", newline="") as csvfile:
@@ -1015,22 +1023,25 @@ while run:
                     world = World()
                     player, health_bar = world.process_data(world_data)
 
-        player.update()
+        if not paused:
+            player.update()
         player.draw()
 
         for enemy in enemy_group:
-            enemy.ai()
-            enemy.update()
+            if not paused:
+                enemy.ai()
+                enemy.update()
             enemy.draw()
 
-        bullet_group.update()
-        drone_group.update()
-        grenade_group.update()
-        explosion_group.update()
-        item_box_group.update()
-        decoration_group.update()
-        water_group.update()
-        exit_group.update()
+        if not paused:
+            bullet_group.update()
+            drone_group.update()
+            grenade_group.update()
+            explosion_group.update()
+            item_box_group.update()
+            decoration_group.update()
+            water_group.update()
+            exit_group.update()
 
         bullet_group.draw(screen)
         for bullet in bullet_group:
@@ -1052,6 +1063,21 @@ while run:
                 screen.set_at(point, (255, 235, 170))
         screen.set_at(mouse_pos, (255, 235, 170))
 
+        if paused:
+            shade = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+            shade.fill((0, 0, 0, 150))
+            screen.blit(shade, (0, 0))
+            label = font.render("PAUSED", True, WHITE)
+            hint = font.render("Press P to resume", True, WHITE)
+            screen.blit(
+                label,
+                label.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 20)),
+            )
+            screen.blit(
+                hint,
+                hint.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 20)),
+            )
+
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             run = False
@@ -1066,6 +1092,12 @@ while run:
             if event.key == pygame.K_w or event.key == pygame.K_SPACE:
                 if player.alive:
                     player.jump = True
+            if event.key == pygame.K_p and start_game and player.alive:
+                paused = not paused
+                if paused:
+                    pygame.mixer.music.pause()
+                else:
+                    pygame.mixer.music.unpause()
             if event.key == pygame.K_ESCAPE:
                 run = False
 
