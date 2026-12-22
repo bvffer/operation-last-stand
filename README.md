@@ -49,12 +49,13 @@ python main.py
 ```text
 main.py          Application entry point
 game/
-  application.py Game controller and gameplay systems
+  application.py Game setup and controller
   ui.py          Reusable buttons, fades, and health bar
-  __init__.py    Game package
-entities/
-  environment.py Scrolling terrain sprites
-  __init__.py    Entity package
+  entities/
+    actors.py       Player and enemy classes
+    environment.py  Scrolling map sprites
+    projectiles.py  Bullets, grenades, and explosions
+    world.py        Level parsing and item boxes
 settings.py      Screen size, FPS, and window title
 assets/          Sprites, audio, and map files
 requirements.txt Python dependencies
