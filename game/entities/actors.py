@@ -65,7 +65,7 @@ class Soldier(pygame.sprite.Sprite):
             self.shoot_cooldown -= 1
 
     def move(self, moving_left, moving_right):
-        app.screen_scroll = 0
+        screen_scroll = 0
         dx = 0
         dy = 0
 
@@ -140,9 +140,9 @@ class Soldier(pygame.sprite.Sprite):
                 and app.bg_scroll < (app.world.level_length * app.TILE_SIZE) - app.SCREEN_WIDTH
             ) or (self.rect.left < app.SCROLL_THRESH and app.bg_scroll > abs(dx)):
                 self.rect.x -= dx
-                app.screen_scroll = -dx
+                screen_scroll = -dx
 
-        return app.screen_scroll, level_complete
+        return screen_scroll, level_complete
 
     def shoot(self, aim=None):
         if self.shoot_cooldown == 0 and self.ammo > 0:
