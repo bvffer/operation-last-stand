@@ -1,6 +1,8 @@
 """Layered parallax background rendering."""
 
-def draw_background(surface, scroll, screen_height, background_colour, sky, mountain, pine1, pine2):
+def draw_background(
+    surface, scroll, screen_height, background_colour, sky, mountain, pine1, pine2
+):
     surface.fill(background_colour)
     width = sky.get_width()
     for x in range(5):
@@ -23,4 +25,3 @@ def draw_background(surface, scroll, screen_height, background_colour, sky, moun
             pine2,
             ((x * width) - scroll * 0.8, screen_height - pine2.get_height()),
         )
-
