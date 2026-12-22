@@ -214,7 +214,7 @@ class Soldier(pygame.sprite.Sprite):
 
     def update_animation(self):
         self.image = self.animation_list[self.action][self.frame_index]
-        if pygame.time.get_ticks() - self.update_time > ANIMATION_COOLDOWN:
+        if pygame.time.get_ticks() - self.update_time > app.ANIMATION_COOLDOWN:
             self.update_time = pygame.time.get_ticks()
             self.frame_index += 1
 
@@ -275,9 +275,13 @@ class Drone(pygame.sprite.Sprite):
     def weapon_geometry(self):
         """Rotate the cannon about the drone centre with a 3x3 matrix."""
         pivot = (float(self.rect.centerx), float(self.rect.centery))
-        matrix = multiply(translation(pivot[0], pivot[1]), rotation(self.angle))
-        vertices = [transform_point(matrix, point) for point in self.cannon_shape]
-        muzzle = transform_point(matrix, (32, 0))
+        matrix = app.multiply(
+            app.translation(pivot[0], pivot[1]), app.rotation(self.angle)
+        )
+        vertices = [
+            app.transform_point(matrix, point) for point in self.cannon_shape
+        ]
+        muzzle = app.transform_point(matrix, (32, 0))
         return vertices, muzzle
 
     def update(self):
@@ -294,7 +298,7 @@ class Drone(pygame.sprite.Sprite):
         self.t += 0.004
         if self.t > 1.0:
             self.t = 2.0 - self.t
-        position = cubic_bezier(*self.control_points, self.t)
+        position = app.cubic_bezier(*self.control_points, self.t)
         self.rect.center = (int(position[0]), int(position[1]))
 
         dx = app.player.rect.centerx - self.rect.centerx
