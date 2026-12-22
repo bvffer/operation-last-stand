@@ -49,7 +49,13 @@ python main.py
 ```text
 main.py          Application entry point
 game/
-  application.py Game setup and controller
+  application.py Game setup and shared resources
+  levels/
+    loader.py    CSV level loading
+  rendering/
+    background.py Parallax background rendering
+  scenes/
+    gameplay.py  Main game loop and input handling
   ui.py          Reusable buttons, fades, and health bar
   entities/
     actors.py       Player and enemy classes
