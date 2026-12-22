@@ -47,7 +47,14 @@ python main.py
 ## Project structure
 
 ```text
-main.py          Game loop, Soldier, and Bullet classes
+main.py          Application entry point
+game/
+  application.py Game controller and gameplay systems
+  ui.py          Reusable buttons, fades, and health bar
+  __init__.py    Game package
+entities/
+  environment.py Scrolling terrain sprites
+  __init__.py    Entity package
 settings.py      Screen size, FPS, and window title
 assets/          Sprites, audio, and map files
 requirements.txt Python dependencies
