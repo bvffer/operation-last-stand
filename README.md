@@ -4,18 +4,22 @@ A simple 2D side-scrolling shooter built with Python and Pygame.
 
 ## Features
 
-- Player and enemy soldiers
-- Idle, run, jump, and death animations
-- Shooting with ammo and a fire-rate cooldown
-- Gravity, jumping, and a basic ground line
+- Side-scrolling levels with parallax backgrounds and CSV tile maps
+- Player and soldier enemies with idle, run, jump, and death animations
+- Mouse-aimed shooting, ammunition, grenades, and explosions
+- Health, ammunition, and grenade pickups
+- Soldier line-of-sight AI and a patrolling drone
+- Pause/resume, start, exit, and restart controls
+- Rasterization and geometry algorithms used for traces, visibility, blasts, and drone movement
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
-| A / D or ← / → | Move left / right |
-| W or ↑ | Jump |
-| Space | Shoot |
+| A / D | Move left / right |
+| W or Space | Jump |
+| Left mouse button | Shoot toward the mouse pointer |
+| Q | Throw a grenade |
 | P | Pause / resume |
 | Esc | Quit |
 
@@ -62,13 +66,17 @@ game/
     environment.py  Scrolling map sprites
     projectiles.py  Bullets, grenades, and explosions
     world.py        Level parsing and item boxes
-settings.py      Screen size, FPS, and window title
+settings.py      Legacy configuration module
+docs/
+  Operation_Last_Stand_Project_Documentation.docx
 assets/          Sprites, audio, and map files
 requirements.txt Python dependencies
 ```
 
+The full project report, including the team, design, controls, and setup instructions, is available in [docs/Operation_Last_Stand_Project_Documentation.docx](docs/Operation_Last_Stand_Project_Documentation.docx).
+
 ## Status
 
-This is an early prototype. Enemy AI, health and ammo displays, grenades, pickups, and full levels are not implemented yet.
+The project currently contains three playable CSV tile maps and the gameplay systems listed above. Further balancing, testing, and additional content can be added in future iterations.
 
 
